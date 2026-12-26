@@ -77,31 +77,37 @@ SABOTAGES = [
 ]  # fmt: skip
 
 
-def survives(sabotage: Sabotage) -> bool:
-    """True if the tests still pass, which means nothing protects this safeguard."""
+def passes(sabotage: Sabotage | None, tests: list[str]) -> bool:
+    """Do these tests pass on a copy of the code, with this safeguard removed?"""
     with tempfile.TemporaryDirectory() as folder:
         copy = Path(folder)
         shutil.copytree(PROJECT / "src", copy / "src")
         for name in ("contracts", "tests", ".cache"):
             (copy / name).symlink_to(PROJECT / name)
-        target = copy / "src" / "claimstream" / sabotage.file
-        text = target.read_text()
-        if text.count(sabotage.old) != 1:
-            raise SystemExit(f"cannot apply: {sabotage.what}")
-        target.write_text(text.replace(sabotage.old, sabotage.new))
+        if sabotage:
+            target = copy / "src" / "claimstream" / sabotage.file
+            text = target.read_text()
+            if text.count(sabotage.old) != 1:
+                raise SystemExit(f"cannot apply: {sabotage.what}")
+            target.write_text(text.replace(sabotage.old, sabotage.new))
         run = subprocess.run(
-            [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", sabotage.test],
+            [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", *tests],
             cwd=copy, env=os.environ | {"PYTHONPATH": str(copy / "src")}, capture_output=True, text=True,
         )  # fmt: skip
         if run.returncode not in (0, 1):
-            raise SystemExit(f"{sabotage.what}: pytest could not run\n{run.stdout[-800:]}")
+            raise SystemExit(f"pytest could not run\n{run.stdout[-800:]}")
         return run.returncode == 0
 
 
 def main() -> None:
     chosen = [s for s in SABOTAGES if not sys.argv[1:] or any(word in s.what for word in sys.argv[1:])]
+    (PROJECT / ".cache").mkdir(exist_ok=True)
     with ThreadPoolExecutor(int(os.environ.get("PROVE_WORKERS", "3"))) as pool:
-        results = list(pool.map(survives, chosen))
+        # A test that fails for another reason would look like a test that noticed something.
+        untouched = pool.submit(passes, None, sorted({s.test for s in chosen}))
+        results = list(pool.map(lambda s: passes(s, [s.test]), chosen))
+    if not untouched.result():
+        raise SystemExit("The tests fail even without sabotage, so this says nothing.")
     for sabotage, survived in zip(chosen, results, strict=True):
         print(f"{'NOT NOTICED' if survived else 'noticed    '}  {sabotage.what}")
     sys.exit(any(results))

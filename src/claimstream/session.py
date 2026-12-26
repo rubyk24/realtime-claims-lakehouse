@@ -104,10 +104,28 @@ def get_spark(
         builder = builder.config(key, value)
     packages = [KAFKA_CONNECTOR] if kafka else []
     builder = configure_spark_with_delta_pip(builder, extra_packages=packages)
-    with _errors_to(messages) if messages else nullcontext():
+    with _first_start_alone(kafka), _errors_to(messages) if messages else nullcontext():
         spark = builder.getOrCreate()
         spark.sparkContext.setLogLevel("ERROR")
     return spark
+
+
+@contextmanager
+def _first_start_alone(kafka: bool) -> Iterator[None]:
+    """The first start downloads Delta Lake. Several processes that do this at the same time take
+    the files away from each other, so they wait until one of them has finished."""
+    folder = PROJECT / ".cache" / "ivy"
+    finished = folder / f"complete-{spark_version}{'-kafka' if kafka else ''}"
+    if finished.exists() or os.name != "posix":
+        yield
+        return
+    import fcntl
+
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "lock").open("w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+        finished.touch()
 
 
 @contextmanager

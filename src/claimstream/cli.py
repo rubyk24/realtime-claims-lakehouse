@@ -29,7 +29,7 @@ EXCERPT = PROJECT / "tests" / "fixtures"
 def _open_lake(args, *, kafka: bool = False):
     messages = Path(args.lake) / "spark.log"
     print(f"starting Spark, its own messages go to {messages}", file=sys.stderr)
-    if not (PROJECT / ".cache" / "ivy").exists():
+    if not any((PROJECT / ".cache" / "ivy").glob("complete-*")):
         print("the first start downloads Delta Lake, about 150 MB", file=sys.stderr)
     spark = get_spark(kafka=kafka, messages=messages)
     tables = Tables(Path(args.lake) / "tables").create(spark)
