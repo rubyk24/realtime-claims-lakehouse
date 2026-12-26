@@ -12,10 +12,10 @@ receives the event to the moment the alert is in the table.
 
 | Version | Half of the alerts within | 95% within |
 |---|---:|---:|
-| First working version | 19.4 s | 26.9 s |
-| Append where the missing rows are already known, instead of a second `MERGE`; write nothing when there is nothing to write | 16.3 s | 20.4 s |
-| Plan once per batch (adaptive execution off) and shuffle into 2 partitions instead of 8 | 11.0 s | 13.5 s |
-| Rewrite small files instead of marking rows as deleted | **7.4 s** | **9.8 s** |
+| First working version | 19.4&nbsp;s | 26.9&nbsp;s |
+| Append where the missing rows are already known, instead of a second `MERGE`; write nothing when there is nothing to write | 16.3&nbsp;s | 20.4&nbsp;s |
+| Plan once per batch (adaptive execution off) and shuffle into 2 partitions instead of 8 | 11.0&nbsp;s | 13.5&nbsp;s |
+| Rewrite small files instead of marking rows as deleted | **7.4&nbsp;s** | **9.8&nbsp;s** |
 
 Every line was measured with the same number of invented claims. The run on the results page, with claims from the
 CMS files, had 7.9 and 10.5 seconds.
@@ -39,9 +39,9 @@ Each task was done in two ways: the simple way, and the way this project does it
 
 | 10 million claims, then 1,000 corrections | The simple way | | This project | |
 |---|---|---:|---|---:|
-| Store the corrections | rewrite the files they are in | 14.4 s | mark the old rows as deleted | **5.9 s** |
-| Update the provider totals | count everything again | 4.2 s | recount the groups that changed | **2.0 s** |
-| Update the fraud alerts | check every member again | 24.3 s | check the members who changed | **2.6 s** |
+| Store the corrections | rewrite the files they are in | 14.4&nbsp;s | mark the old rows as deleted | **5.9&nbsp;s** |
+| Update the provider totals | count everything again | 4.2&nbsp;s | recount the groups that changed | **2.0&nbsp;s** |
+| Update the fraud alerts | check every member again | 24.3&nbsp;s | check the members who changed | **2.6&nbsp;s** |
 
 The table has 175 MB in 5 files, and every number is the middle one of three runs.
 

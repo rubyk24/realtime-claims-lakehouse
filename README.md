@@ -46,8 +46,12 @@ You need [uv](https://docs.astral.sh/uv/) and Java 17, 21 or 25.
 
 ```bash
 uv sync
-uv run claimstream demo                                   # 5,000 invented claims, no Kafka, about a minute
-uv run claimstream show alerts                            # the alerts, each with its reason
+
+# 5,000 invented claims, no Kafka, about a minute
+uv run claimstream demo
+
+# the alerts, each with its reason
+uv run claimstream show alerts
 ```
 
 With 50,000 claims from the public CMS files, or with a real Kafka and every stream running at once:
@@ -95,9 +99,9 @@ On a laptop (Apple M5, 16 GB), with claims arriving at 60 per second, half of th
 
 | 10 million claims, then 1,000 corrections | The simple way | | This project | |
 |---|---|---:|---|---:|
-| Store the corrections | rewrite the files they are in | 14.4 s | mark the old rows as deleted | **5.9 s** |
-| Update the provider totals | count everything again | 4.2 s | recount the groups that changed | **2.0 s** |
-| Update the fraud alerts | check every member again | 24.3 s | check the members who changed | **2.6 s** |
+| Store the corrections | rewrite the files they are in | 14.4&nbsp;s | mark the old rows as deleted | **5.9&nbsp;s** |
+| Update the provider totals | count everything again | 4.2&nbsp;s | recount the groups that changed | **2.0&nbsp;s** |
+| Update the fraud alerts | check every member again | 24.3&nbsp;s | check the members who changed | **2.6&nbsp;s** |
 
 ## Decisions
 
