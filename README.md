@@ -22,21 +22,18 @@ A streaming pipeline for health insurance claims, built with **Kafka, Spark Stru
 ## How it works
 
 ```mermaid
-flowchart LR
-  K1([Kafka<br>claim events]) --> B1[(bronze<br>as received)]
-  K2([Kafka<br>member changes]) --> B2[(bronze<br>as received)]
-  B1 --> C1{data<br>contract}
-  B2 --> C2{data<br>contract}
-  C1 -- broken --> Q[(quarantine)]
-  C2 -- broken --> Q
-  Q -. fixed and sent again .-> K1
-  C1 --> S1[(claims<br>every version<br>and the current one)]
-  C2 --> S2[(member history<br>two time axes)]
+flowchart TB
+  K([Kafka: claim events<br>and member changes]) --> B[(bronze<br>as received)]
+  B --> C{data<br>contracts}
+  C -- broken --> Q[(quarantine)]
+  Q -. fixed and sent again .-> K
+  C -- good claims --> S1[(claims<br>every version<br>and the current one)]
+  C -- good member news --> S2[(member history<br>two time axes)]
+  S1 -- what changed --> G2[(provider totals)]
   S1 -- what changed --> F[fraud rules<br>one SQL file each]
   S2 -- what changed --> F
   F --> G1[(alerts<br>open or resolved)]
-  S1 -- what changed --> G2[(provider totals)]
-  G1 & G2 & S1 & S2 --> V[views by role<br>tokens, no small groups]
+  G1 & G2 --> V[views by role<br>tokens, no small groups]
 ```
 
 Every arrow between tables is its own stream with its own checkpoint, so each one can fail, restart or be rebuilt alone.
