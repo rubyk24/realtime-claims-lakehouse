@@ -1,0 +1,28 @@
+# Who may see what. Anything not listed here for a table is visible to every role.
+#   show   as it is          token  a stable code instead of the real value
+#   year   only the year     hide   nothing at all
+roles:
+  analyst:         Looks at trends. Never needs to know which person a row is about.
+  investigator:    Follows one member across claims by token, without knowing who it is.
+  privacy_officer: Handles requests from members, so sees everything.
+tables:
+  silver.member_history:
+    member_id:   { analyst: token, investigator: token }
+    birth_date:  { analyst: year,  investigator: year }
+    death_date:  { analyst: hide,  investigator: show }
+    county_code: { analyst: hide,  investigator: hide }
+  silver.claims:
+    member_id:    { analyst: token, investigator: token }
+    claim_id:     { analyst: token, investigator: show }
+    service_from: { analyst: year,  investigator: show }
+    service_to:   { analyst: year,  investigator: show }
+    event_id:     { analyst: hide,  investigator: show }
+    event_time:   { analyst: hide,  investigator: show }
+  gold.fraud_alerts:
+    member_id: { analyst: token, investigator: token }
+    claim_ids: { analyst: hide,  investigator: show }
+    evidence:  { analyst: hide,  investigator: show }
+    service_date: { analyst: year, investigator: show }
+# A total over very few people can point at one of them. CMS does not publish counts of 1 to 10.
+small_groups:
+  gold.provider_month: { count: members, at_least: 11, columns: [claims, members, paid], for: [analyst] }

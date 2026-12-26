@@ -1,0 +1,20 @@
+# A change to a member's personal or policy details.
+#
+# `effective_from` is when the change is true in the real world, `recorded_at` is when we
+# were told. Keeping both is what makes "what did we know on that day?" answerable.
+dataset: members
+fields:
+  event_id:       { path: event_id,              type: string,    required: true }
+  member_id:      { path: member_id,             type: string,    required: true }
+  effective_from: { path: effective_from,        type: date,      required: true }
+  recorded_at:    { path: recorded_at,           type: timestamp, required: true }
+  birth_date:     { path: member.birth_date,     type: date,      required: true }
+  death_date:     { path: member.death_date,     type: date }
+  sex:            { path: member.sex,            type: string,    required: true, one_of: [M, F] }
+  state_code:     { path: member.state_code,     type: string,    required: true }
+  county_code:    { path: member.county_code,    type: string }
+  part_a_months:  { path: member.part_a_months,  type: int,       required: true, min: 0, max: 12 }
+  part_b_months:  { path: member.part_b_months,  type: int,       required: true, min: 0, max: 12 }
+rules:
+  - id: born_before_death
+    must: birth_date <= death_date

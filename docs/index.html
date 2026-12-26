@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Real-time claims lakehouse: results of a live run</title>
+<meta name="description" content="A stream of messy health claims, and what a Spark and Delta lakehouse made of it.">
+<style>
+:root{color-scheme:light;--page:#f6f7f9;--surface:#fff;--ink:#191919;--soft:#5d6067;--line:#e2e4e8;--s1:#257de0;--s2:#f47230;--s3:#00b894;--quiet:#c9ccd3;--good:#00762a;--focus:#257de0;--wash:#eef4fc}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111214;--surface:#191919;--ink:#efefef;--soft:#a2a5ab;--line:#2f3136;--s1:#338ced;--s2:#e76624;--s3:#00a888;--quiet:#4a4d54;--good:#3fc463;--focus:#6aaef5;--wash:#1b2735}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:40px 24px 64px}
+a{color:inherit;text-decoration-color:var(--s1);text-underline-offset:3px}
+h1{font-size:clamp(28px,4.4vw,46px);line-height:1.12;letter-spacing:-.022em;margin:0 0 14px;max-width:19ch;text-wrap:balance}
+h2{font-size:19px;line-height:1.3;margin:0 0 4px;letter-spacing:-.005em}
+p{margin:0 0 12px;max-width:68ch}.soft{color:var(--soft)}
+.lead{font-size:18px;max-width:62ch}
+section{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:24px;margin-top:20px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}.two>section{min-width:0}
+.figures{display:flex;flex-wrap:wrap;gap:12px 44px;margin:26px 0 8px}
+.figures div{min-width:120px}.figures b{display:block;font-size:30px;line-height:1.15;letter-spacing:-.02em}.figures span{color:var(--soft);font-size:14px}
+.split{display:flex;gap:2px;height:24px;margin:18px 0 12px;border-radius:4px;overflow:hidden}.split i{display:block;min-width:3px;outline-offset:-2px}
+.key{display:flex;flex-wrap:wrap;gap:6px 24px;list-style:none;padding:0;margin:0;font-size:14px}.key li{display:flex;gap:8px;align-items:baseline}.key i{width:10px;height:10px;border-radius:2px;flex:none;transform:translateY(1px)}.key b{font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:4px;margin-top:16px}
+.bar{display:grid;grid-template-columns:minmax(0,300px) 1fr;gap:4px 16px;align-items:center;width:100%;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;padding:8px 10px;cursor:pointer}
+.bar:hover{background:var(--wash)}.bar[aria-pressed=true]{background:var(--wash);box-shadow:inset 3px 0 0 var(--s1)}
+.bar .track{display:flex;align-items:center;gap:8px;min-width:0}.bar .fill{height:18px;border-radius:0 4px 4px 0;background:var(--s1);min-width:2px}.bar b{font-variant-numeric:tabular-nums}
+.cases{list-style:none;padding:0;margin:12px 0 0;border-top:1px solid var(--line)}.cases li{display:grid;grid-template-columns:88px 1fr auto;gap:4px 16px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}.cases code{color:var(--soft);font-size:13px;padding-top:2px}.cases b{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.checks{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:9px}.checks li{display:grid;grid-template-columns:22px 1fr auto;gap:8px}.checks svg{width:18px;height:18px;margin-top:3px;stroke:var(--good)}.checks span:last-child{color:var(--soft);font-variant-numeric:tabular-nums}
+svg text{fill:var(--soft);font:12px system-ui,sans-serif}svg .strong{fill:var(--ink);font-weight:600}
+.plot{width:100%;height:auto;display:block;margin-top:12px;overflow:visible}
+.answer{background:var(--wash);border-radius:8px;padding:14px 16px;margin:16px 0 0;min-height:76px}
+label{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:14px;margin-top:14px}label b{font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--s1);height:24px;margin:0}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);font-size:13px;line-height:1.35;padding:6px 9px;border-radius:5px;max-width:260px;opacity:0;transition:opacity .1s;z-index:2}
+details{margin-top:14px;font-size:14px}summary{cursor:pointer;color:var(--soft)}table{border-collapse:collapse;margin-top:8px}td,th{padding:4px 18px 4px 0;text-align:left;border-bottom:1px solid var(--line)}td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums;padding-right:0}
+footer{margin-top:28px;color:var(--soft);font-size:14px}
+@media(max-width:820px){.two{grid-template-columns:1fr}main{padding:28px 16px 48px}section{padding:18px}.bar{grid-template-columns:1fr}.cases li{grid-template-columns:1fr auto}.cases code{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){#tip{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1 id="title"></h1>
+<p class="lead">Health claims arrive twice, too early, broken or corrected months later. This page shows one run of a streaming lakehouse built with Kafka, Spark and Delta Lake, and how its result was checked. <a href="https://github.com/rubyk24/realtime-claims-lakehouse">See the code</a></p>
+<div class="figures" id="figures"></div>
+</header>
+
+<section>
+<h2>What happened to every event</h2>
+<p class="soft">Each event ends up in exactly one of these groups.</p>
+<div class="split" id="split" role="img"></div>
+<ul class="key" id="key"></ul>
+<details><summary>Why events were held back</summary><table id="held"></table></details>
+</section>
+
+<section>
+<h2>Fraud alerts, each with its reason</h2>
+<p class="soft">Choose a rule to read its largest cases. Members appear as tokens, as an investigator would see them.</p>
+<div class="bars" id="bars"></div>
+<ul class="cases" id="cases"></ul>
+</section>
+
+<div class="two">
+<section>
+<h2>From Kafka to an alert</h2>
+<p class="soft" id="delaytext"></p>
+<svg class="plot" id="delay" viewBox="0 0 480 230" role="img"></svg>
+</section>
+<section>
+<h2>Checked against an answer sheet</h2>
+<p class="soft">The simulator that damaged the data also wrote down the truth, in plain Python without Spark. The two must agree.</p>
+<ul class="checks" id="checks"></ul>
+</section>
+</div>
+
+<section id="storybox">
+<h2>What did we know, and when did we know it?</h2>
+<p class="soft">One made-up member from this run. News of a move or a death arrives late, so every fact has two dates: when it became true, and when we were told. Move both sliders.</p>
+<div class="two" style="align-items:start">
+<div><svg class="plot" id="grid" viewBox="0 0 480 326" role="img" aria-label="Map of what was known about a member, by day and by the date we were told"></svg><ul class="key" id="gkey"></ul></div>
+<div>
+<label>We want to know about <b id="onlabel"></b><input type="range" id="on"></label>
+<label>Using what we had been told by <b id="knownlabel"></b><input type="range" id="known"></label>
+<p class="answer" id="answer" aria-live="polite"></p>
+</div>
+</div>
+</section>
+
+<section>
+<h2>Old diagnosis codes, translated only as far as they can be trusted</h2>
+<p class="soft">The claims use ICD-9. Many codes have several ICD-10 candidates, and guessing would be worse than asking.</p>
+<div class="split" id="csplit" role="img"></div>
+<ul class="key" id="ckey"></ul>
+</section>
+
+<footer>
+<p>The claims and members come from the <a href="https://www.cms.gov/data-research/statistics-trends-and-reports/medicare-claims-synthetic-public-use-files">CMS 2008-2010 synthetic public use files</a>. They contain no real patients. The project replays them as a stream, damages some on purpose and plants extra fraud cases, so nothing here is CMS data or says anything about Medicare. <span id="made"></span></p>
+</footer>
+</main>
+<div id="tip" role="tooltip"></div>
+<script>
+const D = {"made": "2026-12-26", "events": {"rows_in": 23477, "accepted": 22340, "corrections": 2121, "redelivered": 800, "quarantined": 337}, "claims": 20219, "members": 2811, "rules": [{"id": "NO_COVERAGE", "title": "Paid although the member had no cover at the time", "severity": "MEDIUM", "open": 241, "closed": 3, "amount": 257714.43, "cases": [{"member": "ed87e69b", "text": "No Part A cover on 2008-04-01 (policy period from 2008-01-01)", "amount": 57000.0}, {"member": "526d7464", "text": "No Part A cover on 2009-02-10 (policy period from 2009-01-01)", "amount": 13000.0}, {"member": "f6d8f7dc", "text": "No Part A cover on 2008-12-23 (policy period from 2008-01-01)", "amount": 13000.0}, {"member": "4ed37263", "text": "No Part A cover on 2010-06-13 (policy period from 2009-01-01)", "amount": 13000.0}, {"member": "526d7464", "text": "No Part A cover on 2009-11-15 (policy period from 2009-01-01)", "amount": 13000.0}, {"member": "db1382b1", "text": "No Part A cover on 2009-10-21 (policy period from 2008-01-01)", "amount": 12000.0}]}, {"id": "INPATIENT_ELSEWHERE", "title": "Outpatient visit while admitted to another hospital", "severity": "HIGH", "open": 115, "closed": 1, "amount": 72370.32, "cases": [{"member": "38b3bb59", "text": "Outpatient visit on 2010-04-10 at 2800HP, but admitted to 4500NJ from 2010-04-04 to 2010-04-25", "amount": 47836.19}, {"member": "f86aef8c", "text": "Outpatient visit on 2009-11-29 at 3633MH, but admitted to 3600CS from 2009-11-08 to 2009-12-06", "amount": 3000.0}, {"member": "489b6d97", "text": "Outpatient visit on 2009-03-15 at 4901AD, but admitted to 4900NA from 2009-03-12 to 2009-03-17", "amount": 2400.0}, {"member": "9b7a10d5", "text": "Outpatient visit on 2008-11-21 at 4508JR, but admitted to 4500UJ from 2008-11-18 to 2008-12-08", "amount": 2300.0}, {"member": "f4b6f47d", "text": "Outpatient visit on 2010-01-13 at 10016B, but admitted to 1001ZA from 2010-01-12 to 2010-01-16", "amount": 1900.0}, {"member": "23c4c031", "text": "Outpatient visit on 2009-08-03 at 2013KN, but admitted to 2000HG from 2009-07-27 to 2009-08-08", "amount": 1800.0}]}, {"id": "AFTER_DEATH", "title": "Service dated after the member died", "severity": "HIGH", "open": 40, "closed": 0, "amount": 12150.0, "cases": [{"member": "eee60d4c", "text": "Service on 2010-08-10, 49 days after the recorded death on 2010-06-22", "amount": 3000.0}, {"member": "9d721197", "text": "Service on 2010-08-31, 56 days after the recorded death on 2010-07-06", "amount": 2600.0}, {"member": "697756cf", "text": "Service on 2010-04-19, 12 days after the recorded death on 2010-04-07", "amount": 800.0}, {"member": "6573e15d", "text": "Service on 2010-09-09, 44 days after the recorded death on 2010-07-27", "amount": 600.0}, {"member": "dfdac184", "text": "Service on 2010-09-06, 41 days after the recorded death on 2010-07-27", "amount": 600.0}, {"member": "894671fd", "text": "Service on 2010-05-22, 7 days after the recorded death on 2010-05-15", "amount": 500.0}]}, {"id": "COST_OUTLIER", "title": "Paid far more than others for the same service", "severity": "MEDIUM", "open": 36, "closed": 0, "amount": 845822.71, "cases": [{"member": "d92da85f", "text": "Paid 49002.70 for 80061; the median of 74 similar claims is 50.00", "amount": 48952.7}, {"member": "66b844f9", "text": "Paid 47836.19 for 80053; the median of 583 similar claims is 70.00", "amount": 47766.19}, {"member": "d79a5719", "text": "Paid 47836.19 for 80053; the median of 583 similar claims is 70.00", "amount": 47766.19}, {"member": "4ea9e657", "text": "Paid 47836.19 for 80053; the median of 583 similar claims is 70.00", "amount": 47766.19}, {"member": "8b0a2ade", "text": "Paid 47836.19 for 99213; the median of 712 similar claims is 70.00", "amount": 47766.19}, {"member": "fce854d2", "text": "Paid 47836.19 for 99213; the median of 712 similar claims is 70.00", "amount": 47766.19}]}, {"id": "DUPLICATE_BILLING", "title": "The same service was billed more than once", "severity": "HIGH", "open": 30, "closed": 4, "amount": 10190.0, "cases": [{"member": "fdc66780", "text": "2 claims for procedures 93293 on 2009-06-09 by the same provider, 6600.00 paid in total", "amount": 3300.0}, {"member": "5eaee17c", "text": "2 claims for procedures 93922,99211 on 2010-09-06 by the same provider, 6600.00 paid in total", "amount": 3300.0}, {"member": "164bb47b", "text": "2 claims for procedures 72100 on 2008-04-13 by the same provider, 800.00 paid in total", "amount": 400.0}, {"member": "1b0266aa", "text": "2 claims for procedures 29125,36415,73630,76000,80053,82947,82948,84484,85025,92250,92611,93017,93990,96372,96376,99282,99285,C1730,G0431,J3010 on 2009-04-24 by the same provider, 800.00 paid in total", "amount": 400.0}, {"member": "d653f9e8", "text": "2 claims for procedures 73721 on 2008-05-07 by the same provider, 600.00 paid in total", "amount": 300.0}, {"member": "d84c13c3", "text": "2 claims for procedures 45385,82550,85610,86850,88184,96523,99285,C1751 on 2008-03-31 by the same provider, 600.00 paid in total", "amount": 300.0}]}], "planted": 139, "delays": [4.2, 5.0, 5.1, 5.2, 5.3, 5.4, 5.5, 5.5, 5.5, 5.6, 5.6, 5.6, 5.6, 5.7, 5.7, 5.8, 5.8, 5.8, 5.9, 5.9, 5.9, 5.9, 6.0, 6.0, 6.0, 6.0, 6.0, 6.1, 6.1, 6.1, 6.1, 6.1, 6.2, 6.2, 6.2, 6.2, 6.2, 6.3, 6.3, 6.3, 6.4, 6.4, 6.5, 6.5, 6.5, 6.5, 6.6, 6.6, 6.6, 6.6, 6.6, 6.6, 6.6, 6.7, 6.7, 6.7, 6.7, 6.7, 6.7, 6.8, 6.8, 6.8, 6.9, 7.0, 7.0, 7.0, 7.1, 7.1, 7.1, 7.1, 7.1, 7.2, 7.2, 7.2, 7.2, 7.3, 7.3, 7.4, 7.4, 7.4, 7.4, 7.4, 7.4, 7.4, 7.5, 7.6, 7.7, 7.7, 7.8, 7.8, 7.8, 7.9, 7.9, 7.9, 7.9, 7.9, 7.9, 7.9, 7.9, 8.0, 8.0, 8.1, 8.1, 8.1, 8.1, 8.2, 8.2, 8.2, 8.2, 8.2, 8.2, 8.2, 8.2, 8.3, 8.3, 8.3, 8.3, 8.4, 8.5, 8.5, 8.5, 8.6, 8.7, 8.7, 8.7, 8.8, 8.8, 8.9, 8.9, 8.9, 8.9, 8.9, 8.9, 8.9, 8.9, 9.0, 9.0, 9.0, 9.0, 9.1, 9.1, 9.1, 9.1, 9.1, 9.2, 9.2, 9.2, 9.2, 9.3, 9.4, 9.4, 9.5, 9.5, 9.5, 9.6, 9.7, 9.7, 9.7, 9.8, 9.8, 9.9, 9.9, 10.0, 10.0, 10.0, 10.1, 10.1, 10.1, 10.2, 10.2, 10.2, 10.3, 10.3, 10.3, 10.3, 10.3, 10.4, 10.4, 10.4, 10.4, 10.5, 10.5, 10.5, 10.5, 10.6, 10.6, 10.6, 10.7, 10.7, 11.2], "rate": 60.0, "codes": {"clear": 44508, "person": 15718, "none": 1722}, "held": [{"rule": "paid_amount.min", "n": 121}, {"rule": "claim_version.conflict", "n": 40}, {"rule": "payload.unreadable", "n": 26}, {"rule": "service_dates_in_order", "n": 25}, {"rule": "claim_version.required", "n": 25}, {"rule": "claim_type.one_of", "n": 25}, {"rule": "paid_amount.type", "n": 25}, {"rule": "service_from.type", "n": 25}, {"rule": "member_id.required", "n": 25}], "story": [{"from": "2008-01-01", "told": "2008-01-15", "state": "06", "county": "170", "partB": 0, "death": null}, {"from": "2009-01-01", "told": "2009-01-15", "state": "06", "county": "170", "partB": 6, "death": null}, {"from": "2009-01-01", "told": "2010-08-17", "state": "06", "county": "170", "partB": 6, "death": "2010-06-29"}], "checks": [{"name": "every claim is at its final version", "ok": true, "n": 20219}, {"name": "every version is stored exactly once", "ok": true, "n": 22340}, {"name": "every bad event is held back, for the right reason", "ok": true, "n": 337}, {"name": "provider totals equal a full recount", "ok": true, "n": 15058}, {"name": "every planted fraud is found", "ok": true, "n": 139}, {"name": "alerts for cancelled claims are closed", "ok": true, "n": 10}]};
+const $ = id => document.getElementById(id), n = x => Math.round(x).toLocaleString('en-US'), usd = x => '$' + n(x);
+const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e; };
+const sv = (tag, attrs, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+const tip = $('tip');
+function hint(node, text) {
+  node.setAttribute('aria-label', text); if (!node.hasAttribute('tabindex') && node.tagName !== 'BUTTON') node.setAttribute('tabindex', '0');
+  const show = (x, y) => { tip.textContent = text; tip.style.opacity = 1; const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, Math.max(8, x - w / 2)) + 'px'; tip.style.top = (y - tip.offsetHeight - 12 < 4 ? y + 18 : y - tip.offsetHeight - 12) + 'px'; };
+  node.addEventListener('pointermove', e => show(e.clientX, e.clientY));
+  node.addEventListener('focus', () => { const r = node.getBoundingClientRect(); show(r.left + r.width / 2, r.top); });
+  for (const off of ['pointerleave', 'blur']) node.addEventListener(off, () => tip.style.opacity = 0);
+}
+function split(bar, key, parts) {
+  const total = parts.reduce((a, p) => a + p.n, 0);
+  $(bar).setAttribute('aria-label', parts.map(p => `${p.name}: ${n(p.n)}`).join(', '));
+  for (const p of parts) {
+    const i = el('i'); i.style.cssText = `flex:${p.n} 0 0;background:${p.color}`; hint(i, `${p.name}: ${n(p.n)} (${(100 * p.n / total).toFixed(1)}%)`); $(bar).append(i);
+    const dot = el('i'); dot.style.background = p.color; $(key).append(el('li', {}, dot, el('span', {}, p.name + ' ', el('b', { textContent: n(p.n) }))));
+  }
+}
+const E = D.events, open = D.rules.reduce((a, r) => a + r.open, 0);
+$('title').textContent = `${n(E.rows_in)} messy events in, ${n(D.claims)} correct claims out`;
+for (const [value, label] of [[n(D.members), 'members with a full history'], [n(open), 'open fraud alerts'], [usd(D.rules.reduce((a, r) => a + r.amount, 0)), 'at risk in those alerts'], [n(D.rules.reduce((a, r) => a + r.closed, 0)), 'alerts closed by a correction']])
+  $('figures').append(el('div', {}, el('b', { textContent: value }), el('span', { textContent: label })));
+split('split', 'key', [
+  { name: 'First version of a claim', n: E.accepted - E.corrections, color: 'var(--s1)' },
+  { name: 'Correction or cancellation', n: E.corrections, color: 'var(--s2)' },
+  { name: 'Repeat, ignored', n: E.redelivered, color: 'var(--quiet)' },
+  { name: 'Broken, held back', n: E.quarantined, color: 'var(--s3)' }]);
+$('held').append(el('tr', {}, el('th', { textContent: 'Broken rule' }), el('th', { textContent: 'Events' })), ...D.held.map(h => el('tr', {}, el('td', { textContent: h.rule }), el('td', { textContent: n(h.n) }))));
+
+const most = Math.max(...D.rules.map(r => r.open), 1);
+function pick(rule) {
+  for (const b of $('bars').children) b.setAttribute('aria-pressed', b.dataset.id === rule.id);
+  $('cases').replaceChildren(...rule.cases.map(c => el('li', {}, el('code', { textContent: c.member }), el('span', { textContent: c.text }), el('b', { textContent: usd(c.amount) }))));
+}
+for (const r of D.rules) {
+  const fill = el('span', { className: 'fill' }); fill.style.width = `${88 * r.open / most}%`;
+  const b = el('button', { className: 'bar', type: 'button', onclick: () => pick(r) }, el('span', { textContent: r.title }), el('span', { className: 'track' }, fill, el('b', { textContent: n(r.open) })));
+  b.dataset.id = r.id; $('bars').append(b);
+}
+pick(D.rules[0]);
+
+(function () {
+  const s = D.delays, box = $('delay'); if (!s.length) { box.closest('section').remove(); return; }
+  const mid = s[Math.floor(s.length / 2)], p95 = s[Math.floor(s.length * .95)];
+  $('delaytext').textContent = `${n(s.length)} alerts were raised while claims came in at ${D.rate} per second, on a laptop. Half took under ${mid.toFixed(1)} seconds, 95% under ${p95.toFixed(1)}.`;
+  const top = Math.ceil(s[s.length - 1]), bins = Array(top + 1).fill(0); s.forEach(x => bins[Math.floor(x)]++);
+  const first = Math.max(0, bins.findIndex(b => b) - 1), last = top, W = 480, H = 190, L = 34, high = Math.max(...bins), step = (W - L) / (last - first + 1), y = v => H - v / high * (H - 34);
+  const tick = Math.max(1, Math.ceil(high / 3 / 5) * 5);
+  for (let v = 0; v <= high; v += tick) { box.append(sv('line', { x1: L, x2: W, y1: y(v), y2: y(v), stroke: 'var(--line)' }), sv('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, v)); }
+  for (let i = first; i <= last; i++) {
+    const x = L + (i - first) * step, w = Math.min(24, step - 2), h = H - y(bins[i]);
+    if (bins[i]) { const r = Math.min(4, h), px = x + (step - w) / 2; const bar = sv('path', { d: `M${px} ${H}V${H - h + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${H}z`, fill: 'var(--s1)' }); hint(bar, `${bins[i]} alerts took ${i} to ${i + 1} seconds`); box.append(bar); }
+    if ((last - first) < 16 || (i - first) % 2 === 0) box.append(sv('text', { x, y: H + 18, 'text-anchor': 'middle' }, i));
+  }
+  const mx = L + (mid - first) * step; box.append(sv('line', { x1: mx, x2: mx, y1: 16, y2: H, stroke: 'var(--soft)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }), sv('text', { x: mx + 6, y: 22, class: 'strong' }, `median ${mid.toFixed(1)} s`), sv('text', { x: W, y: H + 38, 'text-anchor': 'end' }, 'seconds'));
+  box.setAttribute('aria-label', `Number of alerts by seconds of delay; median ${mid.toFixed(1)} seconds`);
+})();
+
+for (const c of D.checks) {
+  const icon = sv('svg', { viewBox: '0 0 24 24', fill: 'none', 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', role: 'img', 'aria-label': c.ok ? 'passed' : 'failed' });
+  icon.append(sv('path', { d: c.ok ? 'M4 12.5l5.5 5.5L20 6.5' : 'M5 5l14 14M19 5L5 19' })); if (!c.ok) icon.style.stroke = 'var(--s2)';
+  $('checks').append(el('li', {}, icon, el('span', { textContent: c.name[0].toUpperCase() + c.name.slice(1) }), el('span', { textContent: c.n ? n(c.n) : '' })));
+}
+if (!D.checks.length) $('checks').closest('section').remove();
+
+(function () {
+  const S = D.story; if (!S.length) { $('storybox').remove(); return; }
+  const day = 864e5, t = s => Date.parse(s + 'T00:00Z'), iso = x => new Date(x).toISOString().slice(0, 10), nice = x => new Date(x).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const start = t('2008-01-01'), endOn = t('2010-12-31'), endKnown = Math.max(endOn, ...S.map(c => t(c.told))) + 60 * day;
+  const truth = (on, known) => {
+    const heard = S.filter(c => t(c.told) <= known); if (!heard.length) return null;
+    const newest = heard[heard.length - 1], begun = heard.filter(c => t(c.from) <= on); if (!begun.length) return null;
+    const from = begun.reduce((a, c) => c.from > a ? c.from : a, ''), policy = begun.filter(c => c.from === from).pop();
+    return { policy, death: newest.death, dead: newest.death && on > t(newest.death) };
+  };
+  const box = $('grid'), L = 70, T = 12, W = 400, H = 262, cols = 60, rows = 52, periods = [...new Set(S.map(c => c.from))].sort();
+  const colour = r => !r ? 'var(--line)' : r.dead ? 'var(--quiet)' : [`var(--s1)`, `var(--s3)`, `var(--s2)`][periods.indexOf(r.policy.from) % 3];
+  for (let i = 0; i < cols; i++) { let from = 0, now = null;
+    for (let j = 0; j <= rows; j++) { const c = j === rows ? null : colour(truth(start + (i + .5) / cols * (endOn - start), start + (j + .5) / rows * (endKnown - start)));
+      if (c !== now) { if (now) box.append(sv('rect', { x: L + i * W / cols, y: T + H - j * H / rows, width: W / cols + .4, height: (j - from) * H / rows + .4, fill: now, 'shape-rendering': 'crispEdges' })); from = j; now = c; } } }
+  for (const y of [2008, 2009, 2010]) { const a = t(y + '-01-01'); box.append(sv('text', { x: L + (a - start) / (endOn - start) * W, y: T + H + 18 }, y), sv('text', { x: L - 8, y: T + H - (a - start) / (endKnown - start) * H - 2, 'text-anchor': 'end' }, y)); }
+  box.append(sv('text', { x: L + W, y: T + H + 38, 'text-anchor': 'end' }, 'the day we ask about →'), sv('text', { x: 0, y: 0, transform: `translate(14 ${T + 8}) rotate(-90)`, 'text-anchor': 'end' }, 'told by this date →'));
+  const names = periods.map(p => { const c = S.filter(x => x.from === p).pop(); return [`Policy from ${p.slice(0, 4)}: state ${c.state}, ${c.partB} months of Part B`, colour({ policy: c })]; }); if (S.some(c => c.death)) names.push(['Known to have died', 'var(--quiet)']);
+  for (const [name, c] of names) { const i = el('i'); i.style.background = c; $('gkey').append(el('li', {}, i, el('span', { textContent: name }))); }
+  const vx = sv('line', { y1: T, y2: T + H, stroke: 'var(--ink)', 'stroke-width': 1.5 }), hy = sv('line', { x1: L, x2: L + W, stroke: 'var(--ink)', 'stroke-width': 1.5 }), dot = sv('circle', { r: 6, fill: 'var(--ink)', stroke: 'var(--surface)', 'stroke-width': 2 }); box.append(vx, hy, dot);
+  const on = $('on'), known = $('known'); on.min = 0; on.max = (endOn - start) / day; known.min = 0; known.max = (endKnown - start) / day;
+  const death = S.map(c => c.death).filter(Boolean).pop(), told = S.filter(c => c.death).map(c => c.told).pop();
+  on.value = death ? Math.min(on.max, (t(death) - start) / day + 25) : on.max / 2; known.value = told ? (t(told) - start) / day - 5 : known.max;
+  function draw() {
+    const a = start + on.value * day, k = start + known.value * day, r = truth(a, k);
+    $('onlabel').textContent = nice(a); $('knownlabel').textContent = nice(k);
+    const x = L + (a - start) / (endOn - start) * W, y = T + H - (k - start) / (endKnown - start) * H; vx.setAttribute('x1', x); vx.setAttribute('x2', x); hy.setAttribute('y1', y); hy.setAttribute('y2', y); dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+    $('answer').textContent = !r ? 'Nothing was known about this member yet.' : r.dead ? `By then we had been told that this member died on ${nice(t(r.death))}. A claim for this day raises an alert.` : `Living in state ${r.policy.state}, county ${r.policy.county}, with ${r.policy.partB} months of Part B cover that year.` + (death && a > t(death) ? ` In fact the member had died on ${nice(t(death))}, but nobody had told us yet, so a claim for this day looked fine.` : '');
+  }
+  on.oninput = known.oninput = draw; draw();
+})();
+
+split('csplit', 'ckey', [
+  { name: 'One clear translation', n: D.codes.clear, color: 'var(--s1)' },
+  { name: 'Several candidates, sent to a coder', n: D.codes.person, color: 'var(--s2)' },
+  { name: 'No valid match', n: D.codes.none, color: 'var(--quiet)' }]);
+$('made').textContent = `Run on ${D.made}.`;
+</script>
+</body>
+</html>

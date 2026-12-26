@@ -1,0 +1,29 @@
+# What a claim event must look like before it is allowed into silver.
+#
+# Every field is read as text first and then converted, so a wrong value is reported as
+# "paid_amount.type" instead of silently turning into a missing one. `reject` sends the
+# event to quarantine with every broken rule listed; `warn` lets it through and counts it.
+dataset: claims
+fields:
+  event_id:        { path: event_id,              type: string,    required: true }
+  event_type:      { path: event_type,            type: string,    required: true, one_of: [SUBMIT, ADJUST, VOID] }
+  claim_id:        { path: claim_id,              type: string,    required: true, pattern: '^[0-9A-Za-z-]{5,40}$' }
+  claim_version:   { path: claim_version,         type: int,       required: true, min: 1 }
+  event_time:      { path: event_time,            type: timestamp, required: true }
+  claim_type:      { path: claim.claim_type,      type: string,    required: true, one_of: [INPATIENT, OUTPATIENT, PROFESSIONAL] }
+  member_id:       { path: claim.member_id,       type: string,    required: true }
+  provider_id:     { path: claim.provider_id,     type: string,    required: true }
+  service_from:    { path: claim.service_from,    type: date,      required: true }
+  service_to:      { path: claim.service_to,      type: date,      required: true }
+  service_group:   { path: claim.service_group,   type: string }
+  paid_amount:     { path: claim.paid_amount,     type: 'decimal(12,2)', required: true, min: 0, max: 5000000 }
+  diagnosis_codes: { path: claim.diagnosis_codes, type: array<string> }
+  procedure_codes: { path: claim.procedure_codes, type: array<string> }
+rules:
+  - id: service_dates_in_order
+    must: service_from <= service_to
+  - id: recorded_after_service
+    must: to_date(event_time) >= service_from
+  - id: has_a_diagnosis
+    must: size(diagnosis_codes) > 0
+    action: warn
